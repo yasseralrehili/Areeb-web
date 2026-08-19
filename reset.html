@@ -9,22 +9,23 @@
 <title>أريب — تعيين كلمة مرور جديدة</title>
 <style>
   :root{
-    --brand:#2B7FA0; --brand-strong:#1A4A60; --brand-soft:#EAF3F7;
-    --canvas:#D8DFE9; --surface:#FFFFFF; --text:#16222B; --muted:#5B6B76;
-    --field:#F4F7F9; --border:#D3DCE3;
-    --err-bg:#FDECEC; --err-fg:#A32020;
-    --ok-bg:#E9F6EE; --ok-fg:#1E6B3A;
-    --info-bg:#EAF3F7; --info-fg:#1A4A60;
-    --radius:14px;
+    --brand:#2B7FA0; --brand-deep:#1A4A60; --brand-tint:#EAF3F7;
+    --canvas:#EDF1F5; --surface:#FFFFFF; --field:#F5F8FA; --field-focus:#FFFFFF;
+    --text:#16222B; --muted:#5B6B76; --faint:#8A9AA5;
+    --line:#E2E9EE; --line-strong:#CFDAE2;
+    --err:#B02A2A; --err-bg:#FCEDED;
+    --ok:#1E7A44; --ok-bg:#E8F5ED;
+    --shadow:0 1px 2px rgba(16,34,43,.05), 0 12px 32px -8px rgba(16,34,43,.14);
   }
   @media (prefers-color-scheme: dark){
     :root{
-      --brand:#7FBEDA; --brand-strong:#7FBEDA; --brand-soft:#16303D;
-      --canvas:#0E1418; --surface:#151F26; --text:#E7EEF2; --muted:#9BADB8;
-      --field:#1D2A33; --border:#2A3A45;
-      --err-bg:#3A1B1B; --err-fg:#F3A9A9;
-      --ok-bg:#14301F; --ok-fg:#8FD6A8;
-      --info-bg:#16303D; --info-fg:#A9D4E6;
+      --brand:#7FBEDA; --brand-deep:#A9D4E6; --brand-tint:#17303C;
+      --canvas:#0C1216; --surface:#141D24; --field:#1B252D; --field-focus:#202C35;
+      --text:#E9EFF3; --muted:#9DAFBA; --faint:#7C8D98;
+      --line:#25333D; --line-strong:#354854;
+      --err:#F0A5A5; --err-bg:#3A1C1C;
+      --ok:#8ED6A9; --ok-bg:#14301F;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 16px 40px -12px rgba(0,0,0,.55);
     }
   }
   *{box-sizing:border-box}
@@ -32,62 +33,118 @@
   body{
     background:var(--canvas); color:var(--text);
     font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;
-    min-height:100vh; display:flex; align-items:center; justify-content:center;
-    padding:20px; line-height:1.7; -webkit-text-size-adjust:100%;
+    min-height:100svh; display:flex; align-items:center; justify-content:center;
+    padding:24px 16px; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%;
   }
   .card{
-    background:var(--surface); width:100%; max-width:460px;
-    border-radius:var(--radius); padding:28px 24px 26px;
-    box-shadow:0 10px 30px rgba(0,0,0,.10);
+    background:var(--surface); width:100%; max-width:420px;
+    border:1px solid var(--line); border-radius:18px;
+    padding:26px 24px 24px; box-shadow:var(--shadow);
   }
-  .brand{text-align:center;margin-bottom:6px}
-  .brand h1{margin:0;font-size:34px;font-weight:800;color:var(--brand);letter-spacing:.5px}
-  .brand p{margin:4px 0 0;color:var(--muted);font-size:14px}
-  h2{font-size:19px;margin:22px 0 6px;color:var(--text)}
-  p.lead{margin:0 0 18px;color:var(--muted);font-size:14.5px}
-  label{display:block;font-size:13.5px;color:var(--muted);margin:14px 0 6px}
-  .fieldwrap{position:relative;display:flex;align-items:center}
-  input{
-    width:100%; padding:13px 14px; font-size:16px; color:var(--text);
-    background:var(--field); border:1px solid var(--border);
-    border-radius:10px; font-family:inherit; outline:none;
+
+  /* ── Brand lockup ─────────────────────────────────────────────────────── */
+  .brand{display:flex; align-items:center; gap:11px; margin-bottom:20px}
+  .mark{
+    width:40px; height:40px; flex:0 0 40px; border-radius:11px;
+    background:var(--brand-deep); color:#fff;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px; font-weight:700; line-height:1; padding-bottom:2px;
   }
-  input[type=password],input[type=email],input.ltr{direction:ltr;text-align:left}
-  input:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
-  .peek{
-    position:absolute; left:6px; background:none; border:0; cursor:pointer;
-    color:var(--muted); font-size:12.5px; padding:8px 10px; font-family:inherit;
-    min-height:40px;
+  @media (prefers-color-scheme: dark){ .mark{background:var(--brand); color:#0C1216} }
+  .brand .name{font-size:17px; font-weight:700; letter-spacing:.2px; line-height:1.3}
+  .brand .tag{font-size:11.5px; color:var(--faint); line-height:1.5; margin-top:1px}
+
+  /* ── Status mark (replaces emoji) ─────────────────────────────────────── */
+  .status{
+    width:52px; height:52px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    margin:2px auto 14px;
   }
-  .hint{font-size:12.5px;color:var(--muted);margin:8px 2px 0}
-  button.primary{
-    width:100%; margin-top:20px; padding:14px; font-size:16px; font-weight:700;
-    color:#fff; background:var(--brand); border:0; border-radius:10px;
-    cursor:pointer; font-family:inherit; min-height:48px;
-  }
-  @media (prefers-color-scheme: dark){ button.primary{color:#0E1418} }
-  button.primary:disabled{opacity:.55;cursor:default}
-  button.link{
-    width:100%; margin-top:12px; padding:12px; background:none; border:0;
-    color:var(--brand); font-size:14.5px; cursor:pointer; font-family:inherit;
-    min-height:44px;
-  }
-  .msg{display:flex;gap:9px;align-items:flex-start;padding:12px 13px;border-radius:10px;font-size:14px;margin-top:16px}
-  .msg.err{background:var(--err-bg);color:var(--err-fg)}
-  .msg.ok{background:var(--ok-bg);color:var(--ok-fg)}
-  .msg.info{background:var(--info-bg);color:var(--info-fg)}
-  .msg b{font-weight:700}
-  .hidden{display:none}
+  .status svg{width:26px; height:26px; display:block}
+  .status.ok{background:var(--ok-bg)} .status.ok svg{stroke:var(--ok)}
+  .status.wait{background:var(--brand-tint)} .status.wait svg{stroke:var(--brand)}
+
+  h2{font-size:19px; font-weight:700; line-height:1.5; margin:0 0 6px; letter-spacing:-.1px}
+  p.lead{margin:0 0 18px; color:var(--muted); font-size:13.5px; line-height:1.75}
   .center{text-align:center}
-  .big{font-size:40px;line-height:1;margin:6px 0 2px}
-  footer{margin-top:22px;text-align:center;font-size:12px;color:var(--muted)}
+
+  /* ── Fields ───────────────────────────────────────────────────────────── */
+  label{display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin:0 0 6px}
+  .field{position:relative; display:flex; align-items:center; margin-bottom:12px}
+  input{
+    width:100%; padding:12px 13px; font-size:16px; font-family:inherit;
+    color:var(--text); background:var(--field);
+    border:1.5px solid var(--line); border-radius:11px; outline:none;
+    transition:border-color .15s, background .15s;
+  }
+  input[type=password], input[type=email], input[type=text]{direction:ltr; text-align:left}
+  input:focus{border-color:var(--brand); background:var(--field-focus)}
+  input.bad{border-color:var(--err)}
+  .peek{
+    position:absolute; left:5px; background:none; border:0; cursor:pointer;
+    color:var(--muted); font-size:12px; font-weight:600; font-family:inherit;
+    padding:0 10px; height:38px; min-width:52px; border-radius:8px;
+  }
+  .peek:hover{color:var(--brand)}
+
+  /* ── Live requirements ────────────────────────────────────────────────── */
+  .reqs{list-style:none; margin:2px 0 16px; padding:0; display:flex; flex-wrap:wrap; gap:6px 10px}
+  .reqs li{
+    display:flex; align-items:center; gap:5px;
+    font-size:11.5px; color:var(--faint); line-height:1.6;
+  }
+  .reqs li::before{
+    content:""; width:13px; height:13px; flex:0 0 13px; border-radius:50%;
+    border:1.5px solid var(--line-strong); transition:all .15s;
+  }
+  .reqs li.met{color:var(--ok)}
+  .reqs li.met::before{
+    border-color:var(--ok); background:var(--ok);
+    box-shadow:inset 0 0 0 2px var(--surface);
+  }
+
+  /* ── Buttons ──────────────────────────────────────────────────────────── */
+  button.primary{
+    width:100%; margin-top:4px; padding:13px; min-height:48px;
+    font-size:15.5px; font-weight:700; font-family:inherit;
+    color:#fff; background:var(--brand); border:0; border-radius:11px; cursor:pointer;
+    transition:opacity .15s;
+  }
+  @media (prefers-color-scheme: dark){ button.primary{color:#0C1216} }
+  button.primary:hover{opacity:.92}
+  button.primary:disabled{opacity:.5; cursor:default}
+
+  /* ── Messages ─────────────────────────────────────────────────────────── */
+  .msg{
+    display:flex; gap:8px; align-items:flex-start; padding:11px 12px;
+    border-radius:10px; font-size:12.5px; line-height:1.7; margin:12px 0 0;
+  }
+  .msg::before{font-weight:700; line-height:1.5}
+  .msg.err{background:var(--err-bg); color:var(--err)}
+  .msg.err::before{content:"!"}
+  .msg.ok{background:var(--ok-bg); color:var(--ok)}
+  .msg.info{background:var(--brand-tint); color:var(--brand-deep)}
+  .hidden{display:none}
+
+  footer{
+    margin-top:20px; padding-top:14px; border-top:1px solid var(--line);
+    text-align:center; font-size:11px; color:var(--faint); line-height:1.6;
+  }
+  @media (max-width:360px){
+    .card{padding:22px 18px 20px; border-radius:16px}
+    h2{font-size:18px}
+  }
 </style>
 </head>
 <body>
 <main class="card" role="main">
+
   <div class="brand">
-    <h1>أريب</h1>
-    <p>منصة الاستعداد لاختبار التحصيلي</p>
+    <div class="mark" aria-hidden="true">أ</div>
+    <div>
+      <div class="name">أريب</div>
+      <div class="tag">منصة الاستعداد لاختبار التحصيلي</div>
+    </div>
   </div>
 
   <section id="view-loading">
@@ -100,14 +157,20 @@
     <p class="lead">اختر كلمة مرور جديدة لحسابك في أريب.</p>
 
     <label for="pw">كلمة المرور الجديدة</label>
-    <div class="fieldwrap">
+    <div class="field">
       <input id="pw" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false">
       <button type="button" class="peek" id="peek">إظهار</button>
     </div>
-    <p class="hint">٨ أحرف على الأقل، وتشمل حرفاً إنجليزياً صغيراً وحرفاً كبيراً ورقماً</p>
+
+    <ul class="reqs" id="reqs" aria-live="polite">
+      <li data-rule="len">٨ أحرف على الأقل</li>
+      <li data-rule="lower">حرف إنجليزي صغير</li>
+      <li data-rule="upper">حرف إنجليزي كبير</li>
+      <li data-rule="digit">رقم</li>
+    </ul>
 
     <label for="pw2">تأكيد كلمة المرور</label>
-    <div class="fieldwrap">
+    <div class="field">
       <input id="pw2" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false">
     </div>
 
@@ -116,24 +179,32 @@
   </section>
 
   <section id="view-invalid" class="hidden">
-    <div class="center"><div class="big">⏳</div></div>
-    <h2 class="center">الرابط غير صالح أو انتهت صلاحيته</h2>
-    <p class="lead center">روابط استعادة كلمة المرور صالحة لفترة قصيرة وتُستخدم مرة واحدة. اطلب رابطاً جديداً.</p>
+    <div class="status wait" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle><path d="M12 7.5V12l3 2"></path>
+      </svg>
+    </div>
+    <h2 class="center">انتهت صلاحية الرابط</h2>
+    <p class="lead center">روابط الاستعادة تُستخدم مرة واحدة وصلاحيتها قصيرة. اطلب رابطاً جديداً.</p>
 
     <label for="again">البريد الإلكتروني</label>
-    <div class="fieldwrap">
+    <div class="field">
       <input id="again" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name@example.com">
     </div>
-    <div id="again-msg" class="msg info hidden"></div>
     <button class="primary" id="resend">إرسال رابط جديد</button>
+    <div id="again-msg" class="msg info hidden"></div>
   </section>
 
   <section id="view-done" class="hidden">
-    <div class="center"><div class="big">✅</div></div>
+    <div class="status ok" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 12.5l5 5 10-10"></path>
+      </svg>
+    </div>
     <h2 class="center">تم تحديث كلمة المرور</h2>
-    <p class="lead center">يمكنك الآن فتح تطبيق أريب وتسجيل الدخول بكلمة المرور الجديدة.</p>
+    <p class="lead center">افتح تطبيق أريب وسجّل الدخول بكلمة المرور الجديدة.</p>
     <div class="msg info">
-      <span>لأمان حسابك، أُنهيت جلسة الاستعادة. كلمة المرور القديمة لم تعد صالحة.</span>
+      <span>أُنهيت جلسة الاستعادة، ولم تعد كلمة المرور القديمة صالحة.</span>
     </div>
   </section>
 
@@ -172,16 +243,45 @@
   // Arabic-Indic ٥ is NOT a digit here either. A parity test keeps these rules
   // identical to the ones the app applies.
   var MIN_PASSWORD_LENGTH = 8;
+
+  // ONE definition of each rule, used by both the live checklist and the
+  // submit-time validator. Two copies would eventually disagree, and the one
+  // the student sees is not the one that decides.
+  var RULES = {
+    len:   function (pw) { return pw.length >= MIN_PASSWORD_LENGTH; },
+    lower: function (pw) { return /[a-z]/.test(pw); },
+    upper: function (pw) { return /[A-Z]/.test(pw); },
+    digit: function (pw) { return /[0-9]/.test(pw); }
+  };
+
   function passwordErrorAr(pw) {
     if (!pw) return "أدخل كلمة المرور";
-    if (pw.length < MIN_PASSWORD_LENGTH) {
+    if (!RULES.len(pw)) {
       return "كلمة المرور يجب أن تكون " + MIN_PASSWORD_LENGTH + " أحرف على الأقل";
     }
-    if (!/[a-z]/.test(pw) || !/[A-Z]/.test(pw) || !/[0-9]/.test(pw)) {
+    if (!RULES.lower(pw) || !RULES.upper(pw) || !RULES.digit(pw)) {
       return "كلمة المرور يجب أن تحتوي على حرف إنجليزي صغير وحرف كبير ورقم";
     }
     return null;
   }
+
+  // Live requirement states. Purely presentational — nothing here decides
+  // whether the password is accepted; `passwordErrorAr` does, and the server
+  // decides after that.
+  function paintRequirements() {
+    var pw = $("pw").value;
+    var items = $("reqs").getElementsByTagName("li");
+    for (var i = 0; i < items.length; i++) {
+      var rule = RULES[items[i].getAttribute("data-rule")];
+      items[i].classList.toggle("met", !!(pw && rule && rule(pw)));
+    }
+    // Mismatch is shown only once the student has actually typed a
+    // confirmation — flagging an empty second field as "wrong" is noise.
+    var pw2 = $("pw2");
+    pw2.classList.toggle("bad", pw2.value.length > 0 && pw2.value !== pw);
+  }
+  $("pw").addEventListener("input", paintRequirements);
+  $("pw2").addEventListener("input", paintRequirements);
 
   // ── Read the recovery grant out of the URL fragment ──────────────────────
   // GoTrue returns it as `#access_token=…&type=recovery`, or `#error=…` when the
