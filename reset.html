@@ -71,7 +71,7 @@
   /* ── Fields ───────────────────────────────────────────────────────────── */
   label{display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin:0 0 6px}
   .field{position:relative; display:flex; align-items:center; margin-bottom:12px}
-  input{
+  input,select{
     width:100%; padding:12px 13px; font-size:16px; font-family:inherit;
     color:var(--text); background:var(--field);
     border:1.5px solid var(--line); border-radius:11px; outline:none;
@@ -152,6 +152,12 @@
     <p class="lead">لحظة من فضلك.</p>
   </section>
 
+  <section id="view-problem" class="hidden">
+    <h2>تعذّر التحقق من الحساب</h2>
+    <p class="lead" id="load-msg" role="alert"></p>
+    <button type="button" class="primary" id="retry">إعادة المحاولة</button>
+  </section>
+
   <section id="view-form" class="hidden">
     <h2>تعيين كلمة مرور جديدة</h2>
     <p class="lead">اختر كلمة مرور جديدة لحسابك في أريب.</p>
@@ -174,7 +180,19 @@
       <input id="pw2" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false">
     </div>
 
-    <div id="form-msg" class="msg err hidden"></div>
+    <div id="mfa" class="hidden">
+      <div id="factor-choice" class="hidden">
+        <label for="factor">اختر تطبيق المصادقة المرتبط بحسابك</label>
+        <div class="field"><select id="factor"></select></div>
+      </div>
+      <label for="otp">رمز التحقق من تطبيق المصادقة</label>
+      <div class="field">
+        <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
+               dir="ltr" maxlength="6" placeholder="000000" aria-describedby="otp-help">
+      </div>
+      <p class="lead" id="otp-help">افتح تطبيق المصادقة المرتبط بحسابك في أريب وأدخل الرمز المكوّن من ٦ أرقام. إذا فقدت الوصول للتطبيق، تواصل مع دعم أريب.</p>
+    </div>
+    <div id="form-msg" class="msg err hidden" role="alert"></div>
     <button class="primary" id="submit">حفظ كلمة المرور</button>
   </section>
 
@@ -204,7 +222,7 @@
     <h2 class="center">تم تحديث كلمة المرور</h2>
     <p class="lead center">افتح تطبيق أريب وسجّل الدخول بكلمة المرور الجديدة.</p>
     <div class="msg info">
-      <span>أُنهيت جلسة الاستعادة، ولم تعد كلمة المرور القديمة صالحة.</span>
+      <span id="logout-msg">لم تعد كلمة المرور القديمة صالحة.</span>
     </div>
   </section>
 
@@ -221,7 +239,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   function show(name) {
-    ["loading", "form", "invalid", "done"].forEach(function (v) {
+    ["loading", "problem", "form", "invalid", "done"].forEach(function (v) {
       $("view-" + v).classList.toggle("hidden", v !== name);
     });
   }
@@ -295,72 +313,185 @@
     return p;
   }
 
+  // Each new fragment replaces the previous recovery attempt. Ignore late
+  // responses so they can never supply a token or password to another attempt.
+  var attempt = 0;
+  var needsCode = false;
+  var submit = $("submit");
+
+  function clearForm() {
+    recoveryToken = null;
+    needsCode = false;
+    $("pw").value = $("pw2").value = $("otp").value = "";
+    $("pw").type = $("pw2").type = "password";
+    $("peek").textContent = "إظهار";
+    $("factor").textContent = "";
+    hide($("mfa"));
+    hide($("form-msg"));
+    paintRequirements();
+  }
+
+  async function auth(token, method, path, body) {
+    var res = await fetch(API + path, {
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
+      method: method,
+      headers: {
+        "apikey": PUBLISHABLE_KEY,
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "X-Supabase-Api-Version": "2024-01-01"
+      },
+      redirect: "error",
+      cache: "no-store",
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (res.ok) return method === "PUT" || path === "/auth/v1/logout?scope=global" ? null : res.json();
+    var data = await res.json().catch(function () { return {}; });
+    var err = new Error("auth");
+    err.status = res.status;
+    err.code = data.error_code || res.headers.get("x-sb-error-code") || String(data.code || "");
+    throw err;
+  }
+
+  function expired(e) {
+    return ["bad_jwt", "no_authorization", "session_expired", "session_not_found",
+      "user_not_found", "otp_expired", "refresh_token_not_found"].includes(e.code);
+  }
+
+  function invalidate() {
+    clearForm();
+    show("invalid");
+  }
+
+  function chooseFactor(user) {
+    var verified = (user.factors || []).filter(function (f) { return f.status === "verified"; });
+    if (!verified.length) return true;
+    var totp = verified.filter(function (f) {
+      return f.factor_type === "totp" && /^[a-f0-9-]{36}$/i.test(f.id);
+    });
+    if (!totp.length) return false;
+    totp.forEach(function (f, i) {
+      var option = document.createElement("option");
+      option.value = f.id;
+      option.textContent = f.friendly_name || "تطبيق المصادقة " + (i + 1);
+      $("factor").appendChild(option);
+    });
+    needsCode = true;
+    $("factor-choice").classList.toggle("hidden", totp.length === 1);
+    $("mfa").classList.remove("hidden");
+    return true;
+  }
+
+  async function loadAccount() {
+    var current = attempt;
+    show("loading");
+    try {
+      var user = await auth(recoveryToken, "GET", "/auth/v1/user");
+      if (current !== attempt) return;
+      if (!user || !user.id) throw new Error("missing user");
+      if (!chooseFactor(user)) {
+        $("load-msg").textContent = "طريقة التحقق في حسابك غير مدعومة هنا. تواصل مع دعم أريب لاستعادة الوصول.";
+        hide($("retry"));
+        return show("problem");
+      }
+      show("form");
+    } catch (e) {
+      if (current !== attempt) return;
+      if (expired(e)) return invalidate();
+      $("load-msg").textContent = e.status === 429 ? "طلبات كثيرة. انتظر دقيقة ثم حاول مرة أخرى." :
+        "تعذّر التحقق من الحساب. تحقّق من اتصالك ثم حاول مرة أخرى.";
+      $("retry").classList.remove("hidden");
+      show("problem");
+    }
+  }
+  $("retry").addEventListener("click", loadAccount);
+
   function boot() {
+    attempt++;
+    clearForm();
+    setBusy(false);
+    $("logout-msg").textContent = "لم تعد كلمة المرور القديمة صالحة.";
     var p = readGrant();
     if (p.get("error") || p.get("error_code") || p.get("error_description")) return show("invalid");
     var token = p.get("access_token");
-    // `type` must be `recovery`: no other grant may set a password on this page.
     if (!token || p.get("type") !== "recovery") return show("invalid");
     recoveryToken = token;
-    show("form");
+    loadAccount();
   }
 
-  // ── Set the new password ─────────────────────────────────────────────────
-  $("submit").addEventListener("click", function () {
+  function setBusy(busy) {
+    ["pw", "pw2", "otp", "factor", "submit"].forEach(function (id) { $(id).disabled = busy; });
+    submit.textContent = busy ? "جارٍ الحفظ…" : "حفظ كلمة المرور";
+  }
+
+  function codeDigits() {
+    return $("otp").value.trim().replace(/[٠-٩۰-۹]/g, function (d) {
+      return String(d.charCodeAt(0) & 15);
+    });
+  }
+
+  submit.addEventListener("click", async function () {
+    if (submit.disabled || !recoveryToken) return;
+    var current = attempt;
     var box = $("form-msg");
     var pw = $("pw").value;
-    var pw2 = $("pw2").value;
-
     var problem = passwordErrorAr(pw);
-    if (!problem && pw !== pw2) problem = "كلمتا المرور غير متطابقتين";
-    if (problem) { say(box, problem, "err"); return; }
-    if (!recoveryToken) { show("invalid"); return; }
+    if (!problem && pw !== $("pw2").value) problem = "كلمتا المرور غير متطابقتين";
+    if (!problem && needsCode && !/^[0-9]{6}$/.test(codeDigits())) {
+      problem = "أدخل رمز التحقق المكوّن من ٦ أرقام من تطبيق المصادقة.";
+    }
+    if (problem) return say(box, problem, "err");
 
-    var btn = $("submit");
-    btn.disabled = true;
-    btn.textContent = "جارٍ الحفظ…";
+    setBusy(true);
     hide(box);
-
-    fetch(API + "/auth/v1/user", {
-      method: "PUT",
-      headers: {
-        "apikey": PUBLISHABLE_KEY,
-        "Authorization": "Bearer " + recoveryToken,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ password: pw })
-    }).then(function (res) {
-      if (res.ok) return null;
-      return res.json().catch(function () { return {}; }).then(function (body) {
-        var e = new Error("rejected");
-        e.status = res.status;
-        e.code = body.error_code || body.code || "";
-        e.msg = body.msg || body.message || "";
-        throw e;
+    try {
+      if (needsCode) {
+        var base = "/auth/v1/factors/" + encodeURIComponent($("factor").value);
+        var challenge = await auth(recoveryToken, "POST", base + "/challenge", {});
+        if (current !== attempt) return;
+        if (!challenge || !challenge.id) throw new Error("missing challenge");
+        var session = await auth(recoveryToken, "POST", base + "/verify", {
+          challenge_id: challenge.id, code: codeDigits()
+        });
+        if (current !== attempt) return;
+        if (!session || !session.access_token) throw new Error("missing session");
+        recoveryToken = session.access_token;
+        needsCode = false;
+        $("otp").value = "";
+        hide($("mfa"));
+      }
+      var token = recoveryToken;
+      await auth(token, "PUT", "/auth/v1/user", { password: pw });
+      if (current === attempt) {
+        clearForm();
+        show("done");
+      }
+      // A failed sign-out cannot undo a successful password change.
+      await auth(token, "POST", "/auth/v1/logout?scope=global").catch(function () {
+        if (current === attempt) $("logout-msg").textContent =
+          "تم تغيير كلمة المرور، لكن تعذّر تأكيد تسجيل الخروج من جميع الأجهزة.";
       });
-    }).then(function () {
-      // The recovery session has done its one job. Ending it globally means the
-      // link cannot be replayed and no lingering session survives the reset.
-      return fetch(API + "/auth/v1/logout?scope=global", {
-        method: "POST",
-        headers: { "apikey": PUBLISHABLE_KEY, "Authorization": "Bearer " + recoveryToken }
-      }).catch(function () { /* the password change already succeeded */ });
-    }).then(function () {
-      recoveryToken = null;
-      show("done");
-    }).catch(function (e) {
-      btn.disabled = false;
-      btn.textContent = "حفظ كلمة المرور";
-      if (e.status === 401 || e.status === 403) { recoveryToken = null; return show("invalid"); }
-      if (String(e.code).indexOf("weak_password") >= 0) {
-        return say(box, "كلمة المرور ضعيفة. " +
-          "اختر كلمة مرور من ٨ أحرف على الأقل تشمل حرفاً إنجليزياً صغيراً وحرفاً كبيراً ورقماً.", "err");
+    } catch (e) {
+      if (current !== attempt) return;
+      if (expired(e)) return invalidate();
+      var message = "تعذّر إكمال الطلب. تحقّق من اتصالك ثم حاول مرة أخرى.";
+      if (e.code === "insufficient_aal") {
+        message = "يتطلب حسابك تحققًا إضافيًا. إذا استمرت المشكلة فتواصل مع دعم أريب.";
+      } else if (e.status === 429) {
+        message = "طلبات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.";
+      } else if (["mfa_verification_failed", "mfa_challenge_expired", "mfa_verification_rejected",
+                   "mfa_ip_address_mismatch"].includes(e.code)) {
+        message = "تعذّر تأكيد الرمز. أدخل رمزًا جديدًا من تطبيق المصادقة.";
+        $("otp").value = "";
+      } else if (e.code === "weak_password") {
+        message = "كلمة المرور ضعيفة. اختر كلمة مرور من ٨ أحرف على الأقل تشمل حرفاً إنجليزياً صغيراً وحرفاً كبيراً ورقماً.";
+      } else if (e.code === "same_password") {
+        message = "كلمة المرور الجديدة مطابقة للقديمة. اختر كلمة مرور مختلفة.";
       }
-      if (String(e.code).indexOf("same_password") >= 0) {
-        return say(box, "كلمة المرور الجديدة مطابقة للقديمة. اختر كلمة مرور مختلفة.", "err");
-      }
-      say(box, "تعذّر حفظ كلمة المرور. تحقّق من اتصالك ثم حاول مرة أخرى.", "err");
-    });
+      say(box, message, "err");
+    } finally {
+      if (current === attempt) setBusy(false);
+    }
   });
 
   // ── Ask for a fresh link ─────────────────────────────────────────────────
